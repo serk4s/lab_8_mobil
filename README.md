@@ -1,20 +1,47 @@
-# Лабораторная работа 7
+# Лабораторная работа №8: Крашлитика (Firebase Crashlytics, Sentry, Yandex AppMetrica)
 
-Тема: **Task Planner Firebase**. Это отдельное Android-приложение, продолжающее проект из лабораторной работы 6.
+Данный проект представляет собой Android-приложение (планировщик задач Task Planner) на базе Kotlin и Jetpack Compose, в которое интегрированы современные системы аналитики и отслеживания падений (crash reporting). Проект реализован в рамках учебного курса по мобильной разработке.
 
-## Реализовано
+## Цель работы
+Освоить сбор и анализ runtime-ошибок в Android-приложении. Научиться читать stacktrace, подключать сервисы аналитики, передавать в отчет контекст пользовательской сессии (логирование, пользовательские ключи, идентификаторы) и корректно работать с релизными сборками (включая R8/ProGuard и загрузку mapping-файлов).
 
-- Подключены Google Services plugin, Firebase BoM, Analytics, Cloud Messaging, Remote Config и Firestore.
-- `PushMessagingService` наследует `FirebaseMessagingService`, обрабатывает `onNewToken()` и `onMessageReceived()`.
-- FCM-токен сохраняется в `SharedPreferences`, логируется и обновляется в Firestore для текущего пользователя.
-- Уведомления создают `NotificationChannel`, используют `NotificationCompat` и открывают `MainActivity` с данными из `data`-блока.
-- Для Android 13+ реализован runtime-запрос `POST_NOTIFICATIONS`.
-- `RemoteConfigService` скрывает Firebase Remote Config; значения по умолчанию лежат в `app/src/main/res/xml/remote_config_defaults.xml`.
-- `FirebaseProfileService` сохраняет профиль пользователя в коллекцию `users`, обновляет FCM-токен и читает профиль через `addSnapshotListener()`.
-- `firestore.rules` содержит правило `request.auth.uid == userId` для консоли Firebase.
+## Стек технологий
+* **Язык**: Kotlin
+* **UI**: Jetpack Compose
+* **Архитектура**: Clean Architecture + MVVM (Model-View-ViewModel)
+* **Асинхронность**: Kotlin Coroutines + Flow
+* **Инструменты аналитики и крашлитики**:
+  * Firebase Crashlytics & Analytics
+  * Yandex AppMetrica
+  * Sentry (опционально/в качестве альтернативного провайдера)
 
-## Firebase
+## Что реализовано в рамках ЛР 8
 
-В `app/google-services.json` лежит demo-файл, чтобы проект собирался без личного Firebase-проекта. Для реальной проверки замените его файлом из Firebase Console для `applicationId = edu.lab7.taskplanner`.
+1. **Интеграция SDK**:
+   * В проект успешно интегрированы и настроены зависимости для **Firebase Crashlytics** и **Yandex AppMetrica**.
+   * Настроен плагин Google Services для связи с консолью Firebase.
 
-Для стабильной сборки Firebase-зависимостей в `gradle.properties` увеличена память Gradle daemon.
+2. **Архитектурный фасад (CrashReporter)**:
+   * Для предотвращения жесткой зависимости от сторонних библиотек разработан интерфейс `CrashReporter`:
+     ```kotlin
+     interface CrashReporter {
+         fun log(message: String)
+         fun setKey(key: String, value: String)
+         fun setUserId(userId: String?)
+         fun recordNonFatal(throwable: Throwable)
+     }
+     ```
+   * Созданы конкретные реализации фасада: `FirebaseCrashReporter` и `AppMetricaCrashReporter`.
+
+3. **Сбор контекста сессии и логирование**:
+   * Настроена отправка некритичных исключений (non-fatal errors) с помощью `recordException` (Crashlytics) и `reportError` (AppMetrica).
+   * Реализовано логирование действий пользователя (breadcrumbs / логирование переходов по экранам) перед возникновением ошибки без логирования чувствительных данных (паролей, токенов).
+   * Добавлена передача пользовательских ключей (custom keys, например, `screen`, `auth_state`) и технического идентификатора пользователя (хеш-идентификатора) для фильтрации отчетов.
+
+4. **Тестирование системы сбора ошибок**:
+   * В интерфейс добавлена кнопка для имитации преднамеренного сбоя (выброс `NullPointerException` / `RuntimeException`).
+   * Проверена работа автоматического сбора отчетов при фатальных падениях.
+
+5. **Релизная оптимизация**:
+   * Настроена оптимизация и обфускация кода с использованием R8/ProGuard (`isMinifyEnabled = true`, `isShrinkResources = true`).
+   * В `proguard-rules.pro` добавлены правила для сохранения отладочной информации (`SourceFile`, `LineNumberTable`), необходимой для корректной деобфускации стектрейсов в консолях аналитики с помощью `mapping.txt`.
